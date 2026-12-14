@@ -19,7 +19,7 @@ shaping (Ng et al., 1999) or is simply added to the reward?
 | `blunders.py` | For each lost game, finds the agent's first value-losing move with the solver |
 | `plots.py` | Report figures in `figures/` |
 | `results/` | Saved match results (JSON lines) |
-| `runs/<run>/` | `config.json`, training log `log.jsonl`, `curve.jsonl`; checkpoints (`*.pt`) are not in Git |
+| `runs/<run>/` | `config.json`, training log `log.jsonl`, `curve.jsonl`, and the final checkpoint `ckpt_0100000.pt` (3.2 MB); intermediate checkpoints are not in Git |
 
 ## Setup
 
@@ -62,6 +62,10 @@ python blunders.py off_vs_mcts1000
 
 python plots.py
 ```
+
+The final checkpoints are in the repository, so evaluation, the solver analysis,
+and the failure analysis can run without training, e.g.
+`python evaluate.py dqn:runs/dqn_off/ckpt_0100000.pt mcts:1000 --games 200`.
 
 ## Protocol
 

@@ -2,3 +2,4 @@ __pycache__/
 runs/**/*.pt
 external/
 report/
+!runs/*/ckpt_0100000.pt
