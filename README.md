@@ -1,2 +1,89 @@
-# dl_f26_proj3
-Group project for fall 2026 deep learning project 3
+# Project 3: Heuristic reward shaping for self-play DQN in Connect 4
+
+**Research question.** Sheoran et al. (2022) play Connect 4 with game-tree search
+(minimax with alpha-beta pruning, and MCTS) guided by a hand-made window
+heuristic. Can the same heuristic speed up a deep RL agent that learns Connect 4
+by self-play? Does it matter whether the heuristic enters as potential-based
+shaping (Ng et al., 1999) or is simply added to the reward?
+
+## Contents
+
+| File | Purpose |
+|---|---|
+| `c4.py` | Batched Connect 4 on GPU tensors, the Sheoran et al. window heuristic, and a one-ply greedy agent on that heuristic |
+| `train_dqn.py` | Self-play Double DQN with optional reward shaping (`--shaping off/potential/naive`, `--lam`) and optional fixed training opponent (`--opponent self/heuristic/mixed`) |
+| `evaluate.py` | Parallel CPU matches between agents: `random`, `negamax` (kaggle-environments), `mcts:N` (OpenSpiel UCT), `heur`, `dqn:PATH` |
+| `eval_curves.py` | Evaluates every checkpoint of a run and writes `runs/<run>/curve.jsonl` |
+| `failures.py` | Plays an agent against an opponent, logs every game, and counts missed immediate wins and missed blocks |
+| `solver_eval.py` | Builds solved validation/test positions and scores agents by optimal-move and value-preserving rate against a perfect solver |
+| `blunders.py` | For each lost game, finds the agent's first value-losing move with the solver |
+| `plots.py` | Report figures in `figures/` |
+| `results/` | Saved match results (JSON lines) |
+| `runs/<run>/` | `config.json`, training log `log.jsonl`, `curve.jsonl`; checkpoints (`*.pt`) are not in Git |
+
+## Setup
+
+```bash
+# Python 3.11; we used PyTorch 2.6 with CUDA 12.4
+pip install -r requirements.txt
+
+# Perfect solver by Pascal Pons (not in this repository); built without its opening book
+git clone https://github.com/PascalPons/connect4.git external/connect4   # tested at commit d6ba50d
+make -C external/connect4 c4solver
+```
+
+## Reproducing
+
+All commands run from `proj3/`.
+
+```bash
+# Task 1: MCTS vs the paper's opponents, by simulation budget
+for n in 10 30 100 300 1000 3000; do for o in random negamax; do
+  python evaluate.py mcts:$n $o --games 200 --out results/repro_mcts.jsonl; done; done
+
+# Baseline and shaping variants (100k vectorised steps x 256 games = 25.6M plies each)
+python train_dqn.py --out runs/dqn_off --steps 100000 --log_every 2000 --ckpt_every 5000
+python train_dqn.py --out runs/dqn_pot0.5 --shaping potential --lam 0.5 --steps 100000 --log_every 2000 --ckpt_every 5000
+python train_dqn.py --out runs/dqn_naive0.5 --shaping naive --lam 0.5 --steps 100000 --log_every 2000 --ckpt_every 5000
+# lambda sweep: same with --lam 0.1 / 1.0 / 2.0 (runs/dqn_pot<lam>, runs/dqn_naive<lam>)
+# training opponent: --opponent heuristic / mixed (runs/dqn_opp_heuristic, runs/dqn_opp_mixed)
+
+python eval_curves.py runs/dqn_* --every 2 --opponents negamax,mcts:300
+python eval_curves.py runs/dqn_off runs/dqn_pot0.5 runs/dqn_naive0.5 --every 1 --opponents negamax,mcts:300
+python evaluate.py dqn:runs/dqn_off/ckpt_0100000.pt mcts:1000 --games 200 --out results/final_vs_mcts1000.jsonl
+
+# Solver-based evaluation: 6000 MCTS-100 games with 20% random moves -> 1048 val / 1058 test positions
+python solver_eval.py positions --games 6000
+python solver_eval.py eval random negamax heur mcts:300 mcts:1000 mcts:3000 dqn:runs/dqn_off/ckpt_0100000.pt  # etc.
+
+# Failure analysis against MCTS-1000
+python failures.py dqn:runs/dqn_off/ckpt_0100000.pt mcts:1000 --games 200 --tag off_vs_mcts1000
+python blunders.py off_vs_mcts1000
+
+python plots.py
+```
+
+## Protocol
+
+- Every match is 200 games, half with each agent moving first; we report the
+  win rate of the first-named agent. A 95% interval on a 200-game win rate is
+  at most about ±7 points.
+- DQN agents play greedily at evaluation time. MCTS uses UCT with c = 2 and one
+  random rollout per leaf. Negamax is the depth-4 agent shipped with
+  kaggle-environments.
+- Solver positions are cut at a random ply in [8, 30] from MCTS-100 self-play
+  games with 20% random moves; positions where every column scores the same
+  are dropped. The split into validation and test is by a hash of the move
+  string. Results in the report use the test split.
+- All runs use seed 0.
+
+## Hardware
+
+One NVIDIA RTX 4090 per training run (about 5 to 9 minutes each); matches run
+on 60 CPU processes.
+
+## Acknowledgments
+
+Code was written with the help of coding LLMs (Anthropic Claude). We use
+kaggle-environments (Apache 2.0) for the random and negamax agents,
+OpenSpiel for MCTS, and Pascal Pons's Connect 4 solver for evaluation.

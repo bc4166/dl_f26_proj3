@@ -1,0 +1,21 @@
+{
+ "out": "/workspace/wxq/projects/dl26fall/proj3/runs/dqn_pot2.0",
+ "shaping": "potential",
+ "lam": 2.0,
+ "steps": 100000,
+ "envs": 256,
+ "batch": 512,
+ "updates_per_step": 1,
+ "buffer": 1000000,
+ "lr": 0.00025,
+ "gamma": 0.99,
+ "target_every": 1000,
+ "eps_start": 1.0,
+ "eps_end": 0.05,
+ "eps_frac": 0.3,
+ "warmup": 100,
+ "log_every": 2000,
+ "ckpt_every": 5000,
+ "seed": 0,
+ "device": "cuda:0"
+}
