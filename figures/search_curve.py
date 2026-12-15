@@ -32,7 +32,9 @@ RUNS = ["dqn_off", "dqn_pot0.5", "dqn_naive0.5"]
 NAMES = ["baseline (no shaping)", "+ potential, \u03bb=0.5", "+ naive, \u03bb=0.5"]
 REF = [("MCTS-3000", 73.0, "dashed"), ("MCTS-1000", 69.8, "dotted")]
 N_GAMES = 200
-X_LIM_L, X_LIM_R = 0.80, 4.18   # right margin of the left panel holds ref labels
+X_LIM_L, X_LIM_R = 0.80, 4.60   # right margin of the left panel holds ref labels
+REF_LABEL_X = 4.52              # right edge of the reference-line labels
+REF_LABEL_DY = 0.45             # lift so the line does not touch the text
 X_TICKS = [1, 2, 3]
 
 plt.rcParams.update({
@@ -93,8 +95,9 @@ def build():
         axL.plot(X_TICKS, o, "-o", color=color, label=name)
     for label, y, dashes in REF:
         axL.axhline(y, color="#8a8f94", ls=dashes, lw=1.0, zorder=1)
-        axL.text(X_LIM_R - 0.10, y, f"{label} ({y:.1f}%)", ha="right",
-                 va="bottom", fontsize=7, color="#6a6f74", zorder=6)
+        axL.text(REF_LABEL_X, y + REF_LABEL_DY, f"{label} ({y:.1f}%)",
+                 ha="right", va="bottom", fontsize=7, color="#6a6f74",
+                 zorder=6)
     axL.set_xlim(X_LIM_L, X_LIM_R)
     axL.set_ylim(50, 85)
     axL.set_xticks(X_TICKS)
