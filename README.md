@@ -12,7 +12,7 @@ shaping (Ng et al., 1999) or is simply added to the reward?
 |---|---|
 | `c4.py` | Batched Connect 4 on GPU tensors, the Sheoran et al. window heuristic, and a one-ply greedy agent on that heuristic |
 | `train_dqn.py` | Self-play Double DQN with optional reward shaping (`--shaping off/potential/naive`, `--lam`) and optional fixed training opponent (`--opponent self/heuristic/mixed`) |
-| `evaluate.py` | Parallel CPU matches between agents: `random`, `negamax` (kaggle-environments), `mcts:N` (OpenSpiel UCT), `heur`, `dqn:PATH` |
+| `evaluate.py` | Parallel CPU matches between agents: `random`, `negamax` (kaggle-environments), `mcts:N` (OpenSpiel UCT), `heur`, `dqn:PATH`, `dqns:PATH:DEPTH` (Q-network plus evaluation-time negamax) |
 | `eval_curves.py` | Evaluates every checkpoint of a run and writes `runs/<run>/curve.jsonl` |
 | `failures.py` | Plays an agent against an opponent, logs every game, and counts missed immediate wins and missed blocks |
 | `solver_eval.py` | Builds solved validation/test positions and scores agents by optimal-move and value-preserving rate against a perfect solver |
@@ -60,6 +60,12 @@ python solver_eval.py eval random negamax heur mcts:300 mcts:1000 mcts:3000 dqn:
 python failures.py dqn:runs/dqn_off/ckpt_0100000.pt mcts:1000 --games 200 --tag off_vs_mcts1000
 python blunders.py off_vs_mcts1000
 
+# Shallow search at evaluation time: depth-1/2/3 negamax over the trained Q-network
+bash run_shallow_search.sh            # 2 agents x 3 depths x 4 opponents x 200 games
+python solver_eval.py eval dqns:runs/dqn_off/ckpt_0100000.pt:1 \
+    dqns:runs/dqn_off/ckpt_0100000.pt:2 dqns:runs/dqn_off/ckpt_0100000.pt:3 \
+    --split test --out results/shallow_search_solver.jsonl
+
 python plots.py
 ```
 
@@ -80,6 +86,41 @@ and the failure analysis can run without training, e.g.
   are dropped. The split into validation and test is by a hash of the move
   string. Results in the report use the test split.
 - All runs use seed 0.
+
+## Shallow search on top of the trained DQN
+
+The `dqns:PATH:DEPTH` agent spec adds a depth-`DEPTH` negamax **at evaluation
+time only** to a checkpoint trained by `train_dqn.py`. No retraining happens:
+the same checkpoint file is loaded and only the move selection changes.
+
+- `DEPTH` counts how many Q-network evaluations the search may use along the
+  path from the root to a leaf.
+  - `DEPTH=1` is the position value `max_a Q(s,a)` for the side to move, i.e.
+    exactly the greedy `dqn:PATH` agent. Depth 1 is verified to pick the same
+    column as `dqn:PATH` on every solver test position.
+  - `DEPTH=2` searches one opponent reply before reading the Q-network.
+  - `DEPTH=3` searches two opponent plies before reading the Q-network.
+- Leaves are scored in negamax form. The Q-network always sees a position from
+  the side to move, so the sign flips at every ply; a leaf reached after an odd
+  number of plies contributes `-Q`. Terminal positions are handled exactly
+  (`+1` win, `-1` loss, `0` draw) instead of being read off the Q-network.
+- Illegal (full) columns are masked out; the board encoding is the same one the
+  greedy agent uses (two planes, `plane 0` = side to move, `plane 1` = opponent,
+  row 0 = bottom).
+- All siblings of a node are evaluated in one batched forward pass, so the
+  search is exact. Alpha-beta pruning cannot change the result of a max-only
+  negamax tree, so it is not needed.
+- The search budget is small compared with MCTS: at depth 3 the tree has at
+  most `1 + 7 + 7 * 7` nodes and 49 leaf evaluations per move, against
+  1000 simulations per move for `mcts:1000`.
+
+```bash
+python evaluate.py dqns:runs/dqn_off/ckpt_0100000.pt:3 mcts:1000 --games 200
+```
+
+Results are in `results/shallow_search.jsonl` (matches) and
+`results/shallow_search_solver.jsonl` (optimal-move and value-preserving rate
+on the 1058 solver test positions).
 
 ## Hardware
 

@@ -85,6 +85,8 @@ def main():
     e = sub.add_parser("eval")
     e.add_argument("agents", nargs="+")
     e.add_argument("--split", default="test")
+    e.add_argument("--out", default=None,
+                   help="JSON-lines file to append to (default results/solver_eval.jsonl)")
     args = p.parse_args()
     workers = min(60, os.cpu_count())
 
@@ -117,7 +119,8 @@ def main():
         rec = {"agent": spec, "split": args.split, "n": len(pos),
                "optimal": float(np.mean(best)), "value_preserving": float(np.mean(keep)),
                "per_position": [int(c) for c in cols]}
-        with open(ROOT / "results" / "solver_eval.jsonl", "a") as f:
+        out_path = Path(args.out) if args.out else ROOT / "results" / "solver_eval.jsonl"
+        with open(out_path, "a") as f:
             f.write(json.dumps(rec) + "\n")
         print(json.dumps({k: v for k, v in rec.items() if k != "per_position"}), flush=True)
 

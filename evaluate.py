@@ -6,6 +6,12 @@ Agent specs:
   mcts:N            OpenSpiel UCT MCTS, N simulations, one random rollout per leaf
   heur              one-ply greedy on the Sheoran et al. window score (c4.heuristic_move)
   dqn:PATH          greedy Q-network checkpoint from train_dqn.py
+  dqns:PATH:DEPTH   Q-network checkpoint plus a depth-DEPTH negamax at evaluation
+                    time. Leaves are scored by the same Q-network, in negamax form
+                    (the sign flips every ply, so a leaf whose side to move is the
+                    opponent contributes -Q). DEPTH=1 is exactly the greedy
+                    dqn:PATH agent; DEPTH=2 and 3 add one and two plies of search.
+                    No retraining is involved.
 
 OpenSpiel's game state is the referee. Each match is played half with the first
 agent moving first and half with it moving second.
@@ -47,11 +53,17 @@ def make_agent(spec, seed):
             height = torch.from_numpy((b != 0).sum(0))[None].long()
             return int(heuristic_move(x, height, height < 6)[0])
         return act
-    if spec.startswith("dqn:"):
+    if spec.startswith("dqn:") or spec.startswith("dqns:"):
         import torch
 
         from train_dqn import QNet
-        path = spec[4:]
+        if spec.startswith("dqns:"):
+            path, depth = spec[5:].rsplit(":", 1)
+            depth = int(depth)
+            if depth < 1:
+                raise ValueError(f"depth must be >= 1, got {depth}")
+        else:
+            path, depth = spec[4:], 1
         if path not in _CACHE:
             net = QNet()
             net.load_state_dict(torch.load(path, map_location="cpu"))
@@ -59,15 +71,135 @@ def make_agent(spec, seed):
             _CACHE[path] = net
         net = _CACHE[path]
 
+        if depth == 1:
+            # Identical to the plain greedy agent: same encoding, same masking,
+            # same tie-break (lowest column index).
+            def act(board, mark, state):
+                b = np.array(board).reshape(6, 7)[::-1]  # row 0 = bottom
+                x = np.stack([(b == mark), (b == 3 - mark)]).astype(np.float32)
+                with torch.no_grad():
+                    q = net(torch.from_numpy(x)[None])[0].numpy()
+                q[np.array(board[:7]) != 0] = -1e9
+                return int(q.argmax())
+            return act
+
+        search = QSearch(net, depth)
+
         def act(board, mark, state):
-            b = np.array(board).reshape(6, 7)[::-1]  # row 0 = bottom
-            x = np.stack([(b == mark), (b == 3 - mark)]).astype(np.float32)
-            with torch.no_grad():
-                q = net(torch.from_numpy(x)[None])[0].numpy()
-            q[np.array(board[:7]) != 0] = -1e9
-            return int(q.argmax())
+            g = np.array(board).reshape(6, 7)[::-1].copy()  # row 0 = bottom
+            return int(search.choose(g, mark))
         return act
     raise ValueError(spec)
+
+
+class QSearch:
+    """Negamax over the Q-network, used only at evaluation time.
+
+    A position is a 6x7 grid of absolute marks (1 or 2) with row 0 = bottom.
+    `depth` counts how many Q-network evaluations the search may use on the
+    path from the root to a leaf:
+
+      depth 1: the position value is max_a Q(s, a) for the side to move.
+               This is exactly the greedy agent.
+      depth 2: for every root move we look at the opponent's best reply, which
+               is read off the Q-network on the resulting position.
+      depth 3: two opponent plies are searched before the Q-network is read.
+
+    Leaves are scored in negamax form: the Q-network always sees the position
+    from the side to move, and the sign flips at every ply, so the value of a
+    leaf for the player who just moved is the negation of the Q-network's
+    maximum on the opponent's turn. Terminal positions are handled exactly
+    (+1 win, -1 loss, 0 draw) instead of being read off the Q-network.
+
+    All siblings of a node are evaluated in a single batched forward pass, so
+    the search is exact (alpha-beta pruning cannot change the result of a
+    max-only negamax tree, it only saves work).
+    """
+
+    def __init__(self, net, depth):
+        self.net = net
+        self.depth = depth
+
+    # -- board helpers ---------------------------------------------------
+    @staticmethod
+    def _legal_cols(grid):
+        return [c for c in range(grid.shape[1]) if grid[grid.shape[0] - 1, c] == 0]
+
+    @staticmethod
+    def _drop_row(grid, c):
+        col = grid[:, c]
+        return int(np.argmax(col == 0))  # first empty row from the bottom
+
+    @staticmethod
+    def _wins(grid, player):
+        g = grid == player
+        for r in range(g.shape[0]):
+            for c in range(g.shape[1]):
+                if r + 3 < g.shape[0] and g[r:r + 4, c].all():
+                    return True
+                if c + 3 < g.shape[1] and g[r, c:c + 4].all():
+                    return True
+                if r + 3 < g.shape[0] and c + 3 < g.shape[1]:
+                    if g[r, c] and g[r + 1, c + 1] and g[r + 2, c + 2] and g[r + 3, c + 3]:
+                        return True
+                    if g[r, c + 3] and g[r + 1, c + 2] and g[r + 2, c + 1] and g[r + 3, c]:
+                        return True
+        return False
+
+    # -- Q-network -------------------------------------------------------
+    def _q_rows(self, grids, side):
+        """Q values for a batch of grids, from `side`'s point of view."""
+        import torch
+
+        x = np.stack([np.stack([g == side, g == 3 - side]) for g in grids]).astype(np.float32)
+        with torch.no_grad():
+            q = self.net(torch.from_numpy(x)).numpy()
+        for i, g in enumerate(grids):
+            q[i][g[g.shape[0] - 1] != 0] = -1e9  # full columns are illegal
+        return q
+
+    def _leaf_values(self, grids, side):
+        return self._q_rows(grids, side).max(axis=1)
+
+    # -- negamax ---------------------------------------------------------
+    def _move_values(self, grid, side, depth):
+        """Value for `side` of every legal move."""
+        out = {}
+        pending = []
+        for c in self._legal_cols(grid):
+            r = self._drop_row(grid, c)
+            child = grid.copy()
+            child[r, c] = side
+            if self._wins(child, side):
+                out[c] = 1.0
+                continue
+            if not self._legal_cols(child):
+                out[c] = 0.0
+                continue
+            pending.append((c, child))
+        if not pending:
+            return out
+        other = 3 - side
+        if depth - 1 == 1:
+            vals = self._leaf_values([g for _, g in pending], other)
+            for (c, _), v in zip(pending, vals):
+                out[c] = -float(v)
+        else:
+            for c, child in pending:
+                out[c] = -self._pos_value(child, other, depth - 1)
+        return out
+
+    def _pos_value(self, grid, side, depth):
+        if depth == 1:
+            return float(self._leaf_values([grid], side)[0])
+        return max(self._move_values(grid, side, depth).values())
+
+    def choose(self, grid, side):
+        if self.depth == 1:
+            return int(self._q_rows([grid], side)[0].argmax())
+        vals = self._move_values(grid, side, self.depth)
+        best = max(vals.values())
+        return min(c for c, v in vals.items() if v == best)
 
 
 def play(task):
