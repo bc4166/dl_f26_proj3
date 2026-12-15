@@ -1,0 +1,413 @@
+[
+  {
+    "id": "A",
+    "tag": "off_vs_mcts1000",
+    "agent_label": "DQN (no shaping)",
+    "a_first": true,
+    "mark": 1,
+    "moves": "333131334555544644011560054066110022",
+    "ply": 16,
+    "chosen": 4,
+    "best": 5,
+    "scores": [
+      -3,
+      -3,
+      -13,
+      -1000,
+      -3,
+      3,
+      -3
+    ],
+    "from": 1,
+    "to": -1,
+    "length": 36,
+    "one_ply_tactical": false,
+    "board_top_down": [
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        2,
+        2,
+        1,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        1,
+        1,
+        2,
+        2
+      ]
+    ],
+    "board_bottom_up": [
+      [
+        0,
+        2,
+        0,
+        1,
+        1,
+        2,
+        2
+      ],
+      [
+        0,
+        2,
+        0,
+        2,
+        2,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ]
+    ],
+    "explanation": "With 16 plies on the board the agent held a solved win (solver score +3 in column 5) but played column 4, whose score is -3; the solver flips from win to loss. This is a long-horizon judgement error, not a one-ply tactical miss."
+  },
+  {
+    "id": "B",
+    "tag": "off_vs_mcts1000",
+    "agent_label": "DQN (no shaping)",
+    "a_first": false,
+    "mark": 2,
+    "moves": "343333432244101152506",
+    "ply": 17,
+    "chosen": 2,
+    "best": 5,
+    "scores": [
+      -11,
+      -11,
+      -11,
+      -1000,
+      -11,
+      2,
+      1
+    ],
+    "from": 1,
+    "to": -1,
+    "length": 21,
+    "one_ply_tactical": false,
+    "board_top_down": [
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        2,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        2,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        2,
+        1,
+        1,
+        0,
+        0
+      ],
+      [
+        2,
+        1,
+        1,
+        1,
+        2,
+        1,
+        0
+      ]
+    ],
+    "board_bottom_up": [
+      [
+        2,
+        1,
+        1,
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        0,
+        1,
+        2,
+        1,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        2,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        2,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ]
+    ],
+    "explanation": "Playing second, the agent had a winning continuation in column 5 (+2) but chose column 2 (-11), turning a won position into a loss just 17 plies in. Again the error is a deep positional misjudgement rather than a missed immediate win."
+  },
+  {
+    "id": "C",
+    "tag": "naive0.5_vs_mcts1000",
+    "agent_label": "DQN (naive shaping)",
+    "a_first": true,
+    "mark": 1,
+    "moves": "3234333222263625656556601551111414",
+    "ply": 32,
+    "chosen": 1,
+    "best": 4,
+    "scores": [
+      -5,
+      -5,
+      -1000,
+      -1000,
+      5,
+      -1000,
+      -1000
+    ],
+    "from": 1,
+    "to": -1,
+    "length": 34,
+    "one_ply_tactical": true,
+    "board_top_down": [
+      [
+        0,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        1,
+        1,
+        1,
+        0,
+        2,
+        2
+      ],
+      [
+        0,
+        2,
+        2,
+        2,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        1,
+        1,
+        1,
+        0,
+        2,
+        1
+      ],
+      [
+        0,
+        2,
+        2,
+        1,
+        2,
+        2,
+        2
+      ],
+      [
+        2,
+        1,
+        2,
+        1,
+        2,
+        2,
+        2
+      ]
+    ],
+    "board_bottom_up": [
+      [
+        2,
+        1,
+        2,
+        1,
+        2,
+        2,
+        2
+      ],
+      [
+        0,
+        2,
+        2,
+        1,
+        2,
+        2,
+        2
+      ],
+      [
+        0,
+        1,
+        1,
+        1,
+        0,
+        2,
+        1
+      ],
+      [
+        0,
+        2,
+        2,
+        2,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        1,
+        1,
+        1,
+        0,
+        2,
+        2
+      ],
+      [
+        0,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1
+      ]
+    ],
+    "explanation": "A textbook one-ply tactical miss: column 4 is an immediate win (solver score +5) and the only winning legal move, but the naive-shaped agent plays column 1 (-5). Consistent with naive shaping valuing heuristic-rich positions over winning at once."
+  }
+]

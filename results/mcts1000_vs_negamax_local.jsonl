@@ -1,0 +1,1 @@
+{"a": "mcts:1000", "b": "negamax", "games": 200, "seed": 0, "all": {"win": 0.965, "draw": 0.015, "loss": 0.02, "n": 200}, "first": {"win": 0.95, "draw": 0.02, "loss": 0.03, "n": 100}, "second": {"win": 0.98, "draw": 0.01, "loss": 0.01, "n": 100}}
