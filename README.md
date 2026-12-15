@@ -104,6 +104,19 @@ the same checkpoint file is loaded and only the move selection changes.
   the side to move, so the sign flips at every ply; a leaf reached after an odd
   number of plies contributes `-Q`. Terminal positions are handled exactly
   (`+1` win, `-1` loss, `0` draw) instead of being read off the Q-network.
+- Leaf values are squashed with `tanh` into `(-1, 1)`. The network is trained
+  on targets in `[-1, 1]` but is not bounded there (we observe values up to
+  about 1.11), so without the squash a non-winning move can score above a real
+  win and the search gives up a won game. Clipping to `[-1, 1]` is not enough
+  either: it maps "very bad" onto exactly `-1` and makes a leaf
+  indistinguishable from a certain loss.
+- A leaf where the side to move has an immediate winning move is scored
+  exactly `+1`. An immediate win for the *opponent* is not scored as `-1`:
+  the opponent is not to move there, so the side to move may still block the
+  threat, and scoring it as a certain loss makes many sibling moves tie.
+- Since the leaf scale is squashed, several moves can tie at the top. A move
+  that wins immediately is therefore taken directly, before the tie-break, so
+  a tie can never drop a won game.
 - Illegal (full) columns are masked out; the board encoding is the same one the
   greedy agent uses (two planes, `plane 0` = side to move, `plane 1` = opponent,
   row 0 = bottom).
@@ -118,9 +131,16 @@ the same checkpoint file is loaded and only the move selection changes.
 python evaluate.py dqns:runs/dqn_off/ckpt_0100000.pt:3 mcts:1000 --games 200
 ```
 
-Results are in `results/shallow_search.jsonl` (matches) and
-`results/shallow_search_solver.jsonl` (optimal-move and value-preserving rate
-on the 1058 solver test positions).
+The search was checked against an independent recursive reference
+implementation on 400 random positions per depth: the position values agree to
+within 5e-7 and the chosen columns agree whenever the values differ. On 1226
+non-terminal positions with an immediate win available, depth 2 and depth 3
+never miss the win, while depth 1 (the greedy policy) misses 5.0% of them.
+
+Results are in `results/shallow_search.jsonl` (200-game matches),
+`results/shallow_search_500.jsonl` (500-game matches for the two strongest
+opponents) and `results/shallow_search_solver.jsonl` (optimal-move and
+value-preserving rate on the 1058 solver test positions).
 
 ## Hardware
 

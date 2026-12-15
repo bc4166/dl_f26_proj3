@@ -111,6 +111,22 @@ class QSearch:
     maximum on the opponent's turn. Terminal positions are handled exactly
     (+1 win, -1 loss, 0 draw) instead of being read off the Q-network.
 
+    Two corrections keep the leaves on the same scale as the terminal scores:
+
+    - The Q-network is trained on targets in [-1, 1] but is not bounded there
+      (we observe values up to about 1.11), so leaf values are squashed with
+      tanh into (-1, 1). Clipping would map "very bad" onto exactly -1 and
+      make a leaf indistinguishable from a certain loss; the squash keeps a
+      strict order between "almost certain loss" and "certain loss".
+    - If the side to move has an immediate winning move, the leaf is scored
+      exactly +1, because that side wins next ply. An immediate win for the
+      opponent is deliberately not scored as -1: the opponent is not to move
+      there, so the side to move may still block the threat.
+
+    Because the leaf scale is squashed, several moves can tie at the top. A
+    move that wins immediately is therefore taken directly, before the
+    tie-break, so that a tie can never drop a won game.
+
     All siblings of a node are evaluated in a single batched forward pass, so
     the search is exact (alpha-beta pruning cannot change the result of a
     max-only negamax tree, it only saves work).
@@ -159,11 +175,55 @@ class QSearch:
         return q
 
     def _leaf_values(self, grids, side):
-        return self._q_rows(grids, side).max(axis=1)
+        """Value of each position for `side`, who is the side to move.
+
+        The value has to live on the same scale as the terminal scores, but it
+        must stay strictly inside (-1, 1) so that it can never tie with, let
+        alone beat, a real win or loss:
+
+        - +1 if `side` has an immediate winning move. This is exact: `side`
+          is to move, so it just takes the win.
+        - otherwise the Q-network's best value for `side`, squashed with tanh.
+          The network is trained on targets in [-1, 1] but is not bounded there
+          (we observe values up to about 1.11), so clipping would map "very
+          bad" onto exactly -1 and make a leaf indistinguishable from a
+          certain loss.
+
+        Note that an immediate win for the *opponent* is deliberately not
+        scored as -1 here. The opponent is not to move in this position, so
+        the side to move may still block the threat; treating it as a
+        certain loss would be wrong, and it also makes many sibling moves
+        tie at +1, where the tie-break then decides the move.
+        """
+        q = self._q_rows(grids, side).max(axis=1).astype(np.float64)
+        # Squash first: tanh maps the raw Q into (-1, 1), so a leaf can never
+        # tie with a real win or loss. The exact +1 override is applied
+        # afterwards, so it keeps its exact meaning.
+        vals = np.tanh(np.clip(q, -10.0, 10.0))
+        for i, g in enumerate(grids):
+            if self._has_immediate_win(g, side):
+                vals[i] = 1.0
+        return vals
+
+    @staticmethod
+    def _has_immediate_win(grid, player):
+        for c in QSearch._legal_cols(grid):
+            r = QSearch._drop_row(grid, c)
+            child = grid.copy()
+            child[r, c] = player
+            if QSearch._wins(child, player):
+                return True
+        return False
 
     # -- negamax ---------------------------------------------------------
     def _move_values(self, grid, side, depth):
-        """Value for `side` of every legal move."""
+        """Value for `side` of every legal move.
+
+        A move that wins immediately is worth exactly +1. A move that lets the
+        opponent win immediately is NOT scored as a certain loss: the
+        opponent might still be unable to use that threat, so the position is
+        evaluated by the search like every other move.
+        """
         out = {}
         pending = []
         for c in self._legal_cols(grid):
@@ -196,7 +256,19 @@ class QSearch:
 
     def choose(self, grid, side):
         if self.depth == 1:
+            # Raw argmax, exactly like the greedy agent: clipping or an
+            # immediate-win override would change depth-1 behaviour, and
+            # depth 1 must stay identical to dqn:PATH.
             return int(self._q_rows([grid], side)[0].argmax())
+        # An immediate win beats every other consideration. The leaf scale is
+        # squashed into (-1, 1) and several moves can tie at the top, so the
+        # tie-break must not be allowed to drop the winning move.
+        for c in self._legal_cols(grid):
+            r = self._drop_row(grid, c)
+            child = grid.copy()
+            child[r, c] = side
+            if self._wins(child, side):
+                return c
         vals = self._move_values(grid, side, self.depth)
         best = max(vals.values())
         return min(c for c, v in vals.items() if v == best)
