@@ -18,6 +18,8 @@ shaping (Ng et al., 1999) or is simply added to the reward?
 | `solver_eval.py` | Builds solved validation/test positions and scores agents by optimal-move and value-preserving rate against a perfect solver |
 | `blunders.py` | For each lost game, finds the agent's first value-losing move with the solver |
 | `plots.py` | Report figures in `figures/` |
+| `figures/board_vignettes.py` | Failure-board vignettes with per-column raw $Q(s, a)$ bars (`figures/failure_boards.pdf`) |
+| `play_agent.ipynb` | Interactive Jupyter notebook to play against any trained checkpoint (greedy or depth-2/3 negamax) and watch live per-column Q-values |
 | `results/` | Saved match results (JSON lines) |
 | `runs/<run>/` | `config.json`, training log `log.jsonl`, `curve.jsonl`, and the final checkpoint `ckpt_0100000.pt` (3.2 MB); intermediate checkpoints are not in Git |
 
@@ -67,11 +69,25 @@ python solver_eval.py eval dqns:runs/dqn_off/ckpt_0100000.pt:1 \
     --split test --out results/shallow_search_solver.jsonl
 
 python plots.py
+python figures/board_vignettes.py
 ```
 
 The final checkpoints are in the repository, so evaluation, the solver analysis,
 and the failure analysis can run without training, e.g.
 `python evaluate.py dqn:runs/dqn_off/ckpt_0100000.pt mcts:1000 --games 200`.
+
+## Interactive Play
+
+Run the notebook from the repository root to play against any final checkpoint
+in `runs/` (with optional depth-2/3 evaluation-time negamax via `QSearch`) and
+inspect the network's raw $Q(s, a)$ per legal column in real time:
+
+```bash
+jupyter notebook play_agent.ipynb
+```
+
+A static ply-5 snapshot is included at the bottom of the notebook for viewing on
+GitHub.
 
 ## Protocol
 
