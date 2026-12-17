@@ -1,7 +1,7 @@
 """Shallow-search figure for the report's Results subsection.
 
 Reads results/shallow_search_solver.jsonl (optimal-move rate on the 1058
-solver test positions) and results/shallow_search.jsonl (win rate vs
+solver test positions) and results/shallow_search_server.jsonl (win rate vs
 MCTS-3000, 200 games per cell) and draws a 1x2 figure:
 
   left  : optimal-move rate (%) vs search depth, with horizontal reference
@@ -61,7 +61,7 @@ def load():
         depth = int(r["agent"].rsplit(":", 1)[1])
         opt[(run, depth)] = 100.0 * r["optimal"]
     win = {}
-    for r in jl(ROOT / "results" / "shallow_search.jsonl"):
+    for r in jl(ROOT / "results" / "shallow_search_server.jsonl"):
         if r["b"] != "mcts:3000":
             continue
         run = r["a"].split(":")[1].split("/")[1]
