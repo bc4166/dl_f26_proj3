@@ -3,3 +3,5 @@ runs/**/*.pt
 external/
 report/
 !runs/*/ckpt_0100000.pt
+.DS_Store
+.ipynb_checkpoints/
